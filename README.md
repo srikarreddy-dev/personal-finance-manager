@@ -29,7 +29,7 @@ Account registration and sign-in; owner-scoped transaction CRUD; monthly budgets
 
 ## CI testing
 
-GitHub Actions starts a disposable PostgreSQL 16 service on the hosted runner. Tests reject non-PostgreSQL URLs and databases other than finance_ci, create a random schema, and drop only that schema. CI uses a throwaway password and never uses Neon credentials.
+GitHub Actions starts a disposable PostgreSQL 16 service on the hosted runner. The isolated, ephemeral CI service uses trust authentication only inside that runner; it contains no real user data and is destroyed after the job. Tests reject non-PostgreSQL URLs and databases other than finance_ci, create a random schema, and drop only that schema. CI never uses Neon credentials.
 
 The three protected historical SQLite databases are out of scope and must not be opened, queried, backed up, migrated, or modified.
 
