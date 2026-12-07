@@ -42,6 +42,8 @@ jobs:
       - run: pip install -r requirements.txt
       - run: ruff check app tests
       - run: python -m compileall -q app migrations tests
+      - run: alembic upgrade head
+      - run: alembic current
       - run: pytest --cov=app --cov-report=term-missing --cov-fail-under=70
   frontend:
     runs-on: ubuntu-latest
