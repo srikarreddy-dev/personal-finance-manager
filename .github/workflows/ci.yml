@@ -15,7 +15,7 @@ jobs:
         image: postgres:16
         env:
           POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
+          POSTGRES_HOST_AUTH_METHOD: trust
           POSTGRES_DB: finance_ci
         ports: ["5432:5432"]
         options: >-
@@ -26,7 +26,7 @@ jobs:
         working-directory: backend
     env:
       ENVIRONMENT: test
-      DATABASE_URL: postgresql+psycopg://postgres:postgres@127.0.0.1:5432/finance_ci
+      DATABASE_URL: postgresql+psycopg://postgres@127.0.0.1:5432/finance_ci
       TEST_DATABASE_URL: postgresql+psycopg://postgres:postgres@127.0.0.1:5432/finance_ci
       JWT_SECRET_KEY: ci-only-secret-key-not-for-production-123456
       CORS_ORIGINS: http://localhost:5173
