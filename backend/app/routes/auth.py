@@ -1,5 +1,5 @@
 import hashlib
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordRequestForm
@@ -19,13 +19,19 @@ router = APIRouter(prefix="/auth", tags=["authentication"])
 
 @router.post("/register", response_model=UserOut, status_code=status.HTTP_201_CREATED)
 def register(payload: UserCreate, db: Session = Depends(get_db)):
-    user = User(email=str(payload.email).strip().lower(), password_hash=hash_password(payload.password))
+    user = User(
+        email=str(payload.email).strip().lower(),
+        password_hash=hash_password(payload.password),
+    )
     db.add(user)
     try:
         db.commit()
     except IntegrityError:
         db.rollback()
-        raise HTTPException(status_code=409, detail="An account with this email already exists.") from None
+        raise HTTPException(
+            status_code=409,
+            detail="An account with this email already exists.",
+        ) from None
     db.refresh(user)
     return user
 
@@ -34,7 +40,7 @@ def register(payload: UserCreate, db: Session = Depends(get_db)):
 def login(form: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)):
     email = form.username.strip().lower()
     key_hash = hashlib.sha256(email.encode("utf-8")).hexdigest()
-    cutoff = datetime.now(timezone.utc) - timedelta(minutes=15)
+    cutoff = datetime.now(UTC) - timedelta(minutes=15)
     db.execute(delete(LoginFailure).where(LoginFailure.attempted_at < cutoff))
     failures = db.scalar(
         select(func.count()).select_from(LoginFailure).where(
@@ -43,7 +49,10 @@ def login(form: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get
     )
     if failures is not None and failures >= 5:
         db.commit()
-        raise HTTPException(status_code=429, detail="Too many failed sign-in attempts. Try again later.")
+        raise HTTPException(
+            status_code=429,
+            detail="Too many failed sign-in attempts. Try again later.",
+        )
 
     user = db.scalar(select(User).where(User.email == email))
     if user is None or not verify_password(form.password, user.password_hash):

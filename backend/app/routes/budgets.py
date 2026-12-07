@@ -16,7 +16,9 @@ router = APIRouter(prefix="/budgets", tags=["budgets"])
 @router.get("", response_model=list[BudgetOut])
 def list_budgets(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     return db.scalars(
-        select(Budget).where(Budget.owner_id == user.id).order_by(Budget.year.desc(), Budget.month.desc())
+        select(Budget)
+        .where(Budget.owner_id == user.id)
+        .order_by(Budget.year.desc(), Budget.month.desc())
     ).all()
 
 
@@ -55,7 +57,10 @@ def update_budget(
         db.commit()
     except IntegrityError:
         db.rollback()
-        raise HTTPException(status_code=409, detail="A budget already exists for this category and month.") from None
+        raise HTTPException(
+            status_code=409,
+            detail="A budget already exists for this category and month.",
+        ) from None
     db.refresh(budget)
     return budget
 

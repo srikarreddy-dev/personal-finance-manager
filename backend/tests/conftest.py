@@ -13,7 +13,9 @@ from app.models import Base
 
 raw_url = os.environ.get("TEST_DATABASE_URL", "")
 if not raw_url:
-    raise RuntimeError("TEST_DATABASE_URL is required; tests must run against disposable CI PostgreSQL.")
+    raise RuntimeError(
+        "TEST_DATABASE_URL is required; tests must run against disposable CI PostgreSQL."
+    )
 parsed = make_url(raw_url)
 if parsed.drivername not in {"postgresql", "postgresql+psycopg"}:
     raise RuntimeError("Tests only accept PostgreSQL.")

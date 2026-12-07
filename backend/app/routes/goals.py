@@ -54,7 +54,9 @@ def owned_goal(db: Session, goal_id: UUID, owner_id: UUID, lock: bool = False) -
 
 @router.get("", response_model=list[GoalOut])
 def list_goals(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    goals = db.scalars(select(Goal).where(Goal.owner_id == user.id).order_by(Goal.created_at.desc())).all()
+    goals = db.scalars(
+        select(Goal).where(Goal.owner_id == user.id).order_by(Goal.created_at.desc())
+    ).all()
     return [goal_payload(db, goal) for goal in goals]
 
 
@@ -99,7 +101,9 @@ def delete_goal(
     user: User = Depends(get_current_user),
 ):
     goal = owned_goal(db, goal_id, user.id)
-    entries = db.scalar(select(func.count()).select_from(GoalEntry).where(GoalEntry.goal_id == goal.id))
+    entries = db.scalar(
+        select(func.count()).select_from(GoalEntry).where(GoalEntry.goal_id == goal.id)
+    )
     if entries:
         raise HTTPException(status_code=409, detail="Goals with ledger entries cannot be deleted.")
     db.delete(goal)

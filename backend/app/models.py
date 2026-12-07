@@ -92,7 +92,10 @@ class GoalEntry(Base):
     __tablename__ = "goal_entries"
     __table_args__ = (
         CheckConstraint("amount > 0", name="ck_goal_entries_amount_positive"),
-        CheckConstraint("entry_type IN ('contribution', 'withdrawal')", name="ck_goal_entries_type"),
+        CheckConstraint(
+            "entry_type IN ('contribution', 'withdrawal')",
+            name="ck_goal_entries_type",
+        ),
         Index("ix_goal_entries_goal_occurred", "goal_id", "occurred_at"),
     )
 
@@ -113,4 +116,6 @@ class LoginFailure(Base):
 
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
     key_hash: Mapped[str] = mapped_column(String(64), nullable=False)
-    attempted_at: Mapped[DateTime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    attempted_at: Mapped[DateTime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
