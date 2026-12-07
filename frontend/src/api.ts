@@ -1,7 +1,8 @@
 const API = (import.meta.env.VITE_API_URL || "").replace(/\/$/, "");
 export type Transaction = {id:string;amount:string;kind:"income"|"expense";category:string;description:string|null;occurred_at:string};
 export type Summary = {year:number;month:number;income:string;expenses:string;net_cash_flow:string;expense_by_category:{category:string;amount:string}[]};
-export type Goal = {id:string;name:string;target_amount:string;saved_amount:string;target_date:string|null;status:string};
+export type Goal = {id:string;name:string;target_amount:string;saved_amount:string;target_date:string|null;status:string;created_at?:string};
+export type GoalEntry = {id:string;goal_id:string;amount:string;entry_type:"contribution"|"withdrawal";note:string|null;occurred_at:string;created_at?:string};
 export type Budget = {id:string;category:string;monthly_limit:string;year:number;month:number};
 let token = localStorage.getItem("ztf_token") || "";
 export function setToken(value:string){token=value;if(value)localStorage.setItem("ztf_token",value);else localStorage.removeItem("ztf_token");}
