@@ -1,4 +1,4 @@
-import pytest
+from pytest import raises
 from sqlalchemy import text
 
 
@@ -65,7 +65,7 @@ def test_savings_ledger_is_append_only_and_cannot_overdraw(client, db_session):
     assert client.post("/goals/" + goal_id + "/entries", headers=headers, json={
         "amount": "3000.00", "entry_type": "withdrawal"
     }).status_code == 422
-    with pytest.raises(Exception, match="append-only ledger"):
+    with raises(Exception, match="append-only ledger"):
         db_session.execute(
             text("UPDATE goal_entries SET note='tampered' WHERE id=:id"),
             {"id": entry.json()["id"]},
