@@ -62,7 +62,7 @@ def test_savings_ledger_is_append_only_and_cannot_overdraw(client, db_session):
         "amount": "3000.00", "entry_type": "withdrawal"
     }).status_code == 422
     try:
-        db_session.execute(
+        db_session.connection().exec_driver_sql(
             "UPDATE goal_entries SET note='tampered' WHERE id=%(id)s",
             {"id": entry.json()["id"]},
         )
