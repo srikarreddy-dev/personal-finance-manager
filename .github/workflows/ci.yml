@@ -1,0 +1,59 @@
+name: Cloud CI
+on:
+  push:
+    branches: [main, cloud-first-v1]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: finance_ci
+          POSTGRES_PASSWORD: finance_ci
+          POSTGRES_DB: finance_ci
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U finance_ci -d finance_ci"
+          --health-interval 10s --health-timeout 5s --health-retries 5
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      ENVIRONMENT: test
+      DATABASE_URL: postgresql+psycopg://finance_ci:finance_ci@127.0.0.1:5432/finance_ci
+      TEST_DATABASE_URL: postgresql+psycopg://finance_ci:finance_ci@127.0.0.1:5432/finance_ci
+      JWT_SECRET_KEY: ci-only-secret-key-not-for-production-123456
+      CORS_ORIGINS: http://localhost:5173
+      ALLOWED_HOSTS: "*"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - run: python -m pip install --upgrade pip
+      - run: pip install -r requirements.txt
+      - run: ruff check app tests
+      - run: python -m compileall -q app migrations tests
+      - run: pytest --cov=app --cov-report=term-missing --cov-fail-under=70
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package.json
+      - run: npm install
+      - run: npm run build

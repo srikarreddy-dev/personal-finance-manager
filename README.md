@@ -1,109 +1,50 @@
-# Personal Finance Manager 💰
+# Zero to Freedom
 
-A command-line personal finance management application built using Python. Track income and expenses, manage transactions, and monitor your financial position with persistent JSON storage.
+A cloud-first personal finance application designed to help people understand cash flow, build budgets, and make progress toward savings goals.
 
-## 🚀 Features
+## Product status
 
-- **Add Transactions:** Record income and expenses.
-- **View Transactions:** Display all recorded transactions.
-- **Financial Summary:** Calculate total income, expenses, and current balance.
-- **Search Transactions:** Search by category with optional income and expense filters.
-- **Edit Transactions:** Update existing transaction details.
-- **Delete Transactions:** Remove unwanted transactions.
-- **Data Persistence:** Automatically save and load transactions using JSON.
-- **Input Validation:** Handle invalid amounts and transaction types.
+The original Python CLI project remains preserved on main. The cloud-first application is being developed on cloud-first-v1. This branch is not production-ready until CI, Neon migration rehearsal, restore testing, deployment configuration, and live smoke tests pass.
 
-## 🛠️ Technologies Used
+## Architecture
 
-- Python
-- JSON
-- File Handling
-- Git
-- GitHub
+- Frontend: React, TypeScript, Vite; Vercel deployment configuration.
+- API: FastAPI, SQLAlchemy 2, Pydantic; Docker deployment configuration for Render.
+- Database: Managed PostgreSQL (Neon recommended); Psycopg 3 and Alembic.
+- Authentication: Argon2 password hashing and short-lived JWT bearer tokens.
+- Money: PostgreSQL NUMERIC(14,2) and Python Decimal.
+- Tests: GitHub Actions PostgreSQL service with a uniquely named temporary schema.
 
-## 📂 Project Structure
+## Implemented features
 
-```text
-personal-finance-manager/
-│
-├── finance_manager.py
-├── transactions.json
-└── README.md
-```
+Account registration and sign-in; owner-scoped transaction CRUD; monthly budgets; cash-flow and expense-category analytics; savings goals; append-only savings ledger; login failure throttling; TLS-required remote PostgreSQL; CORS allow-list; trusted-host validation; security headers.
 
-Note: `transactions.json` is generated locally when the application saves transactions. It is excluded from GitHub using `.gitignore`.
+## Cloud setup (no local PostgreSQL)
 
-## ⚙️ Installation and Setup
+1. Create a Neon PostgreSQL project. Use its pooled URL for DATABASE_URL and its direct URL for MIGRATION_DATABASE_URL. Require TLS. Never place credentials in Git.
+2. Deploy the backend from this repository using Render Blueprint. Set DATABASE_URL, MIGRATION_DATABASE_URL, and CORS_ORIGINS as encrypted environment variables. Review the migration and Neon target before the first deploy.
+3. Deploy the frontend to Vercel. Set VITE_API_URL to the Render API URL.
+4. Set backend CORS_ORIGINS to the exact Vercel production origin and ALLOWED_HOSTS to the exact API hostname.
+5. Verify health endpoints, register a test account, confirm isolation with a second account, and inspect logs. Do not import real financial records until the database incident review and restore procedure are formally closed.
 
-### 1. Clone the repository
+## CI testing
 
-```bash
-git clone https://github.com/srikarreddy-dev/personal-finance-manager.git
-```
+GitHub Actions starts a disposable PostgreSQL 16 service on the hosted runner. Tests reject non-PostgreSQL URLs and databases other than finance_ci, create a random schema, and drop only that schema. CI uses a throwaway password and never uses Neon credentials.
 
-### 2. Navigate to the project directory
+The three protected historical SQLite databases are out of scope and must not be opened, queried, backed up, migrated, or modified.
 
-```bash
-cd personal-finance-manager
-```
+## Security and operational caveats
 
-### 3. Run the application
+Use a unique production JWT secret. Enable MFA on provider accounts. Configure backups and restore drills before onboarding users. Shared API-wide rate limiting, monitoring, account recovery, email verification, audit events, privacy/terms, data export/deletion, and external security review remain outstanding. Free hosting plans can sleep or change limits. The historical database incident remains unresolved.
 
-On Windows:
+## API overview
 
-```powershell
-py -3.15 finance_manager.py
-```
+POST /auth/register, POST /auth/token, GET /auth/me
+GET|POST /transactions, GET|PUT|DELETE /transactions/{id}
+GET|POST /budgets, PUT|DELETE /budgets/{id}
+GET|POST /goals, GET|PUT|DELETE /goals/{id}
+GET|POST /goals/{id}/entries
+GET /analytics/summary
+GET /health/live, GET /health/ready
 
-Alternatively, use a compatible Python installation:
-
-```bash
-python finance_manager.py
-```
-
-## 📋 Application Menu
-
-```text
-Personal Finance Manager
-
-MAIN MENU
-
-1. Add Transaction
-2. View Transactions
-3. Show Financial Summary
-4. Search Transactions
-5. Edit Transaction
-6. Delete Transaction
-7. Exit
-```
-
-## 🎯 Learning Objectives
-
-This project demonstrates practical application of:
-
-- Python functions and modular programming
-- Lists and dictionaries
-- Loops and conditional statements
-- Exception handling and input validation
-- JSON serialization and deserialization
-- File handling and data persistence
-- Git version control
-
-## 🔮 Future Improvements
-
-- Web-based user interface
-- FastAPI backend and REST APIs
-- Database integration with PostgreSQL
-- User authentication and individual accounts
-- Interactive financial dashboards
-- AI-powered financial insights
-
-## 👨‍💻 Author
-
-**Srikar Reddy**
-
-GitHub: [@srikarreddy-dev](https://github.com/srikarreddy-dev)
-
----
-
-*Built as a hands-on software development learning project. Continuously improving through practical implementation.*
+Interactive API docs are enabled only outside production.
