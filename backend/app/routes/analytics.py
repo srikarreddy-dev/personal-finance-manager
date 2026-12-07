@@ -37,9 +37,18 @@ def monthly_summary(
         .order_by(func.sum(Transaction.amount).desc())
     ).all()
     income_value, expense_value = Decimal(income or 0), Decimal(expenses or 0)
+
+    def money(value: Decimal) -> str:
+        return format(value.quantize(Decimal("0.01")), ".2f")
+
     return {
-        "year": year, "month": month, "income": income_value, "expenses": expense_value,
-        "net_cash_flow": income_value - expense_value,
-        "expense_by_category": [{"category": name, "amount": Decimal(amount)}
-                                for name, amount in categories],
+        "year": year,
+        "month": month,
+        "income": money(income_value),
+        "expenses": money(expense_value),
+        "net_cash_flow": money(income_value - expense_value),
+        "expense_by_category": [
+            {"category": name, "amount": money(Decimal(amount))}
+            for name, amount in categories
+        ],
     }
