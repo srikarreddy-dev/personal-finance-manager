@@ -1,4 +1,3 @@
-from pytest import raises
 from sqlalchemy import text
 
 
@@ -65,13 +64,17 @@ def test_savings_ledger_is_append_only_and_cannot_overdraw(client, db_session):
     assert client.post("/goals/" + goal_id + "/entries", headers=headers, json={
         "amount": "3000.00", "entry_type": "withdrawal"
     }).status_code == 422
-    with raises(Exception, match="append-only ledger"):
+    try:
         db_session.execute(
             text("UPDATE goal_entries SET note='tampered' WHERE id=:id"),
             {"id": entry.json()["id"]},
         )
         db_session.commit()
-    db_session.rollback()
+    except Exception as exc:
+        assert "append-only ledger" in str(exc)
+        db_session.rollback()
+    else:
+        raise AssertionError("Database trigger must reject ledger mutation.")
     assert client.get("/goals/" + goal_id, headers=headers).json()["saved_amount"] == "2500.00"
     assert client.delete("/goals/" + goal_id, headers=headers).status_code == 409
 
