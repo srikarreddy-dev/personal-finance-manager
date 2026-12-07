@@ -31,13 +31,14 @@ def saved_amount(db: Session, goal_id: UUID) -> Decimal:
 
 
 def goal_payload(db: Session, goal: Goal) -> dict:
+    current_saved = saved_amount(db, goal.id)
     return {
         "id": goal.id,
         "name": goal.name,
         "target_amount": goal.target_amount,
-        "saved_amount": saved_amount(db, goal.id),
+        "saved_amount": current_saved,
         "target_date": goal.target_date,
-        "status": goal.status,
+        "status": "completed" if current_saved >= goal.target_amount else "active",
         "created_at": goal.created_at,
     }
 

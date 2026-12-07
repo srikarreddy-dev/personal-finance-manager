@@ -93,6 +93,7 @@ def test_analytics_are_owner_scoped(client):
     assert result["income"] == "800.00"
     assert result["expenses"] == "120.25"
     assert result["net_cash_flow"] == "679.75"
+    assert result["expense_by_category"] == [{"category": "Food", "amount": "120.25"}]
 
 
 def test_login_throttling(client):
@@ -104,3 +105,74 @@ def test_login_throttling(client):
     assert client.post("/auth/token", data={
         "username": "limited@example.com", "password": PASSWORD
     }).status_code == 429
+
+
+
+def test_transaction_update_and_delete(client):
+    register(client, "transaction-crud@example.com")
+    headers = login(client, "transaction-crud@example.com")
+    created = client.post("/transactions", headers=headers, json={
+        "amount": "40.00", "kind": "expense", "category": "Food",
+        "description": "Lunch", "occurred_at": "2026-12-04"
+    })
+    assert created.status_code == 201
+    identifier = created.json()["id"]
+    updated = client.put("/transactions/" + identifier, headers=headers, json={
+        "amount": "75.50", "kind": "expense", "category": "Groceries",
+        "description": "Weekly shop", "occurred_at": "2026-12-05"
+    })
+    assert updated.status_code == 200
+    assert updated.json()["amount"] == "75.50"
+    assert updated.json()["category"] == "Groceries"
+    assert client.get("/transactions?year=2026&month=12&kind=income", headers=headers).json() == []
+    assert client.delete("/transactions/" + identifier, headers=headers).status_code == 204
+    assert client.get("/transactions/" + identifier, headers=headers).status_code == 404
+
+
+def test_budget_update_and_delete(client):
+    register(client, "budget-crud@example.com")
+    headers = login(client, "budget-crud@example.com")
+    created = client.post("/budgets", headers=headers, json={
+        "category": "Food", "monthly_limit": "500.00", "year": 2026, "month": 12
+    })
+    assert created.status_code == 201
+    identifier = created.json()["id"]
+    updated = client.put("/budgets/" + identifier, headers=headers, json={
+        "category": "Groceries", "monthly_limit": "650.25", "year": 2027, "month": 1
+    })
+    assert updated.status_code == 200
+    assert updated.json()["category"] == "Groceries"
+    assert updated.json()["monthly_limit"] == "650.25"
+    assert client.delete("/budgets/" + identifier, headers=headers).status_code == 204
+    assert client.get("/budgets", headers=headers).json() == []
+
+
+def test_goal_completion_tracks_contributions_and_withdrawals(client):
+    register(client, "goal-status@example.com")
+    headers = login(client, "goal-status@example.com")
+    goal = client.post("/goals", headers=headers, json={
+        "name": "Rainy day fund", "target_amount": "100.00"
+    }).json()
+    goal_id = goal["id"]
+    contribution = client.post("/goals/" + goal_id + "/entries", headers=headers, json={
+        "amount": "100.00", "entry_type": "contribution", "note": "First milestone"
+    })
+    assert contribution.status_code == 201
+    completed = client.get("/goals/" + goal_id, headers=headers).json()
+    assert completed["saved_amount"] == "100.00"
+    assert completed["status"] == "completed"
+    withdrawal = client.post("/goals/" + goal_id + "/entries", headers=headers, json={
+        "amount": "25.00", "entry_type": "withdrawal", "note": "Unexpected expense"
+    })
+    assert withdrawal.status_code == 201
+    active = client.get("/goals/" + goal_id, headers=headers).json()
+    assert active["saved_amount"] == "75.00"
+    assert active["status"] == "active"
+    entries = client.get("/goals/" + goal_id + "/entries", headers=headers).json()
+    assert len(entries) == 2
+    assert {entry["entry_type"] for entry in entries} == {"contribution", "withdrawal"}
+
+
+def test_duplicate_registration_returns_conflict(client):
+    assert register(client, "duplicate@example.com").status_code == 201
+    assert register(client, "duplicate@example.com").status_code == 409
