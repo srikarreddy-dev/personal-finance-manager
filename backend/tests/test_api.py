@@ -1,6 +1,3 @@
-from sqlalchemy import text
-
-
 PASSWORD = "CorrectHorseBatteryStaple!2026"
 
 
@@ -66,7 +63,7 @@ def test_savings_ledger_is_append_only_and_cannot_overdraw(client, db_session):
     }).status_code == 422
     try:
         db_session.execute(
-            text("UPDATE goal_entries SET note='tampered' WHERE id=:id"),
+            "UPDATE goal_entries SET note='tampered' WHERE id=%(id)s",
             {"id": entry.json()["id"]},
         )
         db_session.commit()
