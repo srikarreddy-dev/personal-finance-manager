@@ -14,20 +14,20 @@ jobs:
       postgres:
         image: postgres:16
         env:
-          POSTGRES_USER: finance_ci
-          POSTGRES_PASSWORD: finance_ci
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
           POSTGRES_DB: finance_ci
         ports: ["5432:5432"]
         options: >-
-          --health-cmd "pg_isready -U finance_ci -d finance_ci"
+          --health-cmd "pg_isready -U postgres -d finance_ci"
           --health-interval 10s --health-timeout 5s --health-retries 5
     defaults:
       run:
         working-directory: backend
     env:
       ENVIRONMENT: test
-      DATABASE_URL: postgresql+psycopg://finance_ci:finance_ci@127.0.0.1:5432/finance_ci
-      TEST_DATABASE_URL: postgresql+psycopg://finance_ci:finance_ci@127.0.0.1:5432/finance_ci
+      DATABASE_URL: postgresql+psycopg://postgres:postgres@127.0.0.1:5432/finance_ci
+      TEST_DATABASE_URL: postgresql+psycopg://postgres:postgres@127.0.0.1:5432/finance_ci
       JWT_SECRET_KEY: ci-only-secret-key-not-for-production-123456
       CORS_ORIGINS: http://localhost:5173
       ALLOWED_HOSTS: "*"
