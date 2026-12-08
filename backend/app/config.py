@@ -2,6 +2,7 @@ from functools import lru_cache
 from typing import Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy.engine import make_url
 
 
 class Settings(BaseSettings):
@@ -10,6 +11,8 @@ class Settings(BaseSettings):
     environment: Literal["development", "test", "production"] = "development"
     database_url: str = ""
     migration_database_url: str = ""
+    expected_database_host: str = ""
+    expected_database_name: str = ""
     jwt_secret_key: str = ""
     access_token_expire_minutes: int = 20
     cors_origins: str = "http://localhost:5173"
@@ -29,6 +32,14 @@ class Settings(BaseSettings):
         if len(self.jwt_secret_key) < 32:
             raise RuntimeError("JWT_SECRET_KEY must contain at least 32 characters.")
         if self.environment == "production":
+            if not self.expected_database_host or not self.expected_database_name:
+                raise RuntimeError("Set explicit expected database host and name.")
+            url = make_url(self.database_url)
+            if (
+                url.host != self.expected_database_host
+                or url.database != self.expected_database_name
+            ):
+                raise RuntimeError("Configured database does not match the deployment target.")
             if not self.allowed_host_list or "*" in self.allowed_host_list:
                 raise RuntimeError("Set explicit ALLOWED_HOSTS values in production.")
             if not self.cors_origin_list:

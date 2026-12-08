@@ -82,7 +82,9 @@ def create_app() -> FastAPI:
     @app.get("/health/ready", include_in_schema=False)
     def readiness(db: Session = Depends(get_db)):
         try:
-            db.execute(text("SELECT 1"))
+            versions = db.execute(text("SELECT version_num FROM alembic_version")).scalars().all()
+            if versions != ["0001_initial"]:
+                return JSONResponse(status_code=503, content={"status": "not_ready"})
         except Exception:
             return JSONResponse(status_code=503, content={"status": "not_ready"})
         return {"status": "ready"}

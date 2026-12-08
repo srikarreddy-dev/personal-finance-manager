@@ -8,5 +8,6 @@ COPY migrations ./migrations
 COPY alembic.ini .
 RUN useradd --create-home --uid 10001 appuser
 USER appuser
-EXPOSE 8000
-CMD ["sh", "-c", "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-10000} --workers 1"]
+EXPOSE 10000
+# Deploy only to a separately migrated database; startup must not change schema.
+CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-10000} --workers 1"]

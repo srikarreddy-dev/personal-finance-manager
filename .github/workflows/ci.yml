@@ -52,6 +52,20 @@ jobs:
       - run: pytest --cov=app --cov-report=term-missing --cov-fail-under=70
       - name: Rehearse failed migration and database recovery
         run: bash scripts/rehearse_recovery.sh "${{ job.services.postgres.id }}"
+      - name: Build and smoke test the deployable API image
+        if: matrix.postgres == 18
+        run: |
+          docker build -t ztf-ci-api .
+          docker run -d --rm --name ztf-ci-api --network host \
+            -e PORT=10000 -e ENVIRONMENT=production -e DATABASE_URL \
+            -e EXPECTED_DATABASE_HOST=127.0.0.1 -e EXPECTED_DATABASE_NAME=finance_ci \
+            -e JWT_SECRET_KEY -e CORS_ORIGINS -e ALLOWED_HOSTS=127.0.0.1 \
+            ztf-ci-api
+          trap 'docker rm -f ztf-ci-api >/dev/null 2>&1 || true' EXIT
+          curl --fail --silent --show-error --retry 12 --retry-connrefused --retry-delay 2 \
+            http://127.0.0.1:10000/health/ready
+          curl --fail --silent --show-error http://127.0.0.1:10000/health/live
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:10000/docs)" = 404
   frontend:
     runs-on: ubuntu-latest
     defaults:
