@@ -50,6 +50,8 @@ jobs:
       - run: alembic current
       - run: alembic check
       - run: pytest --cov=app --cov-report=term-missing --cov-fail-under=70
+      - name: Rehearse failed migration and database recovery
+        run: bash scripts/rehearse_recovery.sh "${{ job.services.postgres.id }}"
   frontend:
     runs-on: ubuntu-latest
     defaults:
