@@ -22,8 +22,8 @@ Account registration and sign-in; owner-scoped transaction CRUD; monthly budgets
 ## Cloud setup (no local PostgreSQL)
 
 1. Create a Neon PostgreSQL project. Use its pooled URL for DATABASE_URL and its direct URL for MIGRATION_DATABASE_URL. Require TLS. Never place credentials in Git.
-2. Deploy the backend from this repository using Render Blueprint. Set DATABASE_URL, MIGRATION_DATABASE_URL, and CORS_ORIGINS as encrypted environment variables. Review the migration and Neon target before the first deploy.
-3. Deploy the frontend to Vercel. Set VITE_API_URL to the Render API URL.
+2. Deploy the staging backend using the Render Blueprint on cloud-first-v1. Set DATABASE_URL privately, verify EXPECTED_DATABASE_HOST and EXPECTED_DATABASE_NAME against the staging branch, and set exact CORS_ORIGINS and ALLOWED_HOSTS. The container does not run migrations on startup; readiness requires the expected schema revision. Run migration and schema checks separately before deployment.
+3. Deploy the frontend to Vercel on a plan permitted for the intended use. Hobby is restricted to personal non-commercial use; do not use it for a commercial launch. Set VITE_API_URL to the staging Render API URL.
 4. Set backend CORS_ORIGINS to the exact Vercel production origin and ALLOWED_HOSTS to the exact API hostname.
 5. Verify health endpoints, register a test account, confirm isolation with a second account, and inspect logs. Do not import real financial records until the database incident review and restore procedure are formally closed.
 

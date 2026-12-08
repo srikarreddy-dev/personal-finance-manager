@@ -1,12 +1,14 @@
 # Cloud deployment checklist
 
-- [ ] Confirm CI is green on cloud-first-v1.
+- [x] Confirm CI is green at recovery commit b1cb14a (rerun for subsequent changes).
 - [ ] Review Alembic operations before using any cloud database.
-- [ ] Create a separate Neon branch/database for migration rehearsal; never use production.
-- [ ] Test fresh install, upgrade, failed migration, backup, and restore on disposable cloud data.
+- [x] Create a separate Neon staging branch and independent synthetic recovery lab; never use production.
+- [x] Verify fresh install, failed migration rollback and logical backup/restore in disposable GitHub CI.
+- [x] Verify native Neon snapshot restoration in the synthetic recovery lab (equivalent SQL, restored financial values and trigger presence).
+- [ ] Independently verify staging using the actual Alembic CLI and confirm schema parity.
 - [ ] Confirm protected historical SQLite databases remain untouched.
 - [ ] Close the documented database incident through owner review.
-- [ ] Configure encrypted Render variables and exact allowed host/CORS origins.
+- [ ] Configure encrypted Render variables and exact allowed host/CORS origins. Use staging endpoint only, with EXPECTED_DATABASE_HOST and EXPECTED_DATABASE_NAME set independently; startup performs no migrations.
 - [ ] Deploy API and verify liveness/readiness.
 - [ ] Configure Vercel VITE_API_URL and deploy the frontend.
 - [ ] Test registration, login, owner isolation, Decimal arithmetic, budgets, savings ledger, and logout.
