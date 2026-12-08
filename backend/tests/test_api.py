@@ -68,7 +68,7 @@ def test_savings_ledger_is_append_only_and_cannot_overdraw(client, db_session):
         )
         db_session.commit()
     except Exception as exc:
-        assert "append-only ledger" in str(exc)
+        assert "goal_entries is append-only" in str(exc)
         db_session.rollback()
     else:
         raise AssertionError("Database trigger must reject ledger mutation.")

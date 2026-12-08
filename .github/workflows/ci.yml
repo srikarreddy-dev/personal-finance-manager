@@ -10,12 +10,16 @@ permissions:
 jobs:
   backend:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        postgres: [16, 18]
     services:
       postgres:
-        image: postgres:16
+        image: postgres:${{ matrix.postgres }}
         env:
           POSTGRES_USER: postgres
-          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_PASSWORD: finance_ci_only
           POSTGRES_DB: finance_ci
         ports: ["5432:5432"]
         options: >-
@@ -26,8 +30,8 @@ jobs:
         working-directory: backend
     env:
       ENVIRONMENT: test
-      DATABASE_URL: postgresql+psycopg://postgres@127.0.0.1:5432/finance_ci
-      TEST_DATABASE_URL: postgresql+psycopg://postgres:postgres@127.0.0.1:5432/finance_ci
+      DATABASE_URL: postgresql+psycopg://postgres:finance_ci_only@127.0.0.1:5432/finance_ci
+      TEST_DATABASE_URL: postgresql+psycopg://postgres:finance_ci_only@127.0.0.1:5432/finance_ci
       JWT_SECRET_KEY: ci-only-secret-key-not-for-production-123456
       CORS_ORIGINS: http://localhost:5173
       ALLOWED_HOSTS: "*"
@@ -44,6 +48,7 @@ jobs:
       - run: python -m compileall -q app migrations tests
       - run: alembic upgrade head
       - run: alembic current
+      - run: alembic check
       - run: pytest --cov=app --cov-report=term-missing --cov-fail-under=70
   frontend:
     runs-on: ubuntu-latest

@@ -2,6 +2,8 @@ import os
 from uuid import uuid4
 
 import pytest
+from alembic import command
+from alembic.config import Config
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
@@ -9,7 +11,6 @@ from sqlalchemy.orm import sessionmaker
 
 from app.database import get_db
 from app.main import app
-from app.models import Base
 
 raw_url = os.environ.get("TEST_DATABASE_URL", "")
 if not raw_url:
@@ -28,16 +29,11 @@ with admin_engine.begin() as connection:
     connection.execute(text('CREATE SCHEMA "' + schema_name + '"'))
 test_engine = create_engine(raw_url, connect_args={"options": "-csearch_path=" + schema_name})
 TestingSession = sessionmaker(bind=test_engine, autoflush=False, expire_on_commit=False)
-Base.metadata.create_all(bind=test_engine)
+# Run the real revision against the isolated schema, not a duplicate test schema definition.
 with test_engine.begin() as connection:
-    connection.execute(text("""
-        CREATE FUNCTION prevent_goal_entry_mutation() RETURNS trigger AS $$
-        BEGIN RAISE EXCEPTION 'append-only ledger'; END; $$ LANGUAGE plpgsql
-    """))
-    connection.execute(text("""
-        CREATE TRIGGER trg_goal_entries_append_only BEFORE UPDATE OR DELETE ON goal_entries
-        FOR EACH ROW EXECUTE FUNCTION prevent_goal_entry_mutation()
-    """))
+    migration_config = Config("alembic.ini")
+    migration_config.attributes["connection"] = connection
+    command.upgrade(migration_config, "head")
 
 
 @pytest.fixture()
