@@ -1,3 +1,11 @@
+from concurrent.futures import ThreadPoolExecutor
+
+from fastapi import HTTPException
+from fastapi.security import OAuth2PasswordRequestForm
+from sqlalchemy.orm import Session
+
+from app.routes.auth import login as login_route
+
 PASSWORD = "CorrectHorseBatteryStaple!2026"
 
 
@@ -176,3 +184,55 @@ def test_goal_completion_tracks_contributions_and_withdrawals(client):
 def test_duplicate_registration_returns_conflict(client):
     assert register(client, "duplicate@example.com").status_code == 201
     assert register(client, "duplicate@example.com").status_code == 409
+
+
+def test_parallel_login_attempts_respect_limit(client, db_session):
+    address = "parallel-throttle@example.com"
+    assert register(client, address).status_code == 201
+    engine = db_session.get_bind()
+
+    def attempt(_):
+        # Independent connections simulate separate API workers.
+        with Session(engine) as session:
+            form = OAuth2PasswordRequestForm(username=address.upper(), password="wrong")
+            try:
+                login_route(form=form, db=session)
+            except HTTPException as exc:
+                return exc.status_code
+            raise AssertionError("Invalid credentials were accepted.")
+
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        results = list(pool.map(attempt, range(6)))
+    assert sorted(results) == [401, 401, 401, 401, 401, 429]
+    response = client.post("/auth/token", data={"username": address, "password": PASSWORD})
+    assert response.status_code == 429
+    assert response.headers["Retry-After"] == "900"
+
+
+def test_unknown_account_has_same_error_and_throttle(client):
+    for _ in range(5):
+        result = client.post("/auth/token", data={
+            "username": "missing-user@example.com", "password": "incorrect",
+        })
+        assert result.status_code == 401
+        assert result.json() == {"detail": "Incorrect email or password."}
+    assert client.post("/auth/token", data={
+        "username": "missing-user@example.com", "password": "incorrect",
+    }).status_code == 429
+
+
+def test_valid_login_clears_previous_failures(client):
+    address = "clear-failures@example.com"
+    assert register(client, address).status_code == 201
+    for _ in range(4):
+        assert client.post("/auth/token", data={
+            "username": address, "password": "wrong",
+        }).status_code == 401
+    assert login(client, address)
+    for _ in range(5):
+        assert client.post("/auth/token", data={
+            "username": address, "password": "wrong",
+        }).status_code == 401
+    assert client.post("/auth/token", data={
+        "username": address, "password": PASSWORD,
+    }).status_code == 429

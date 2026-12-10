@@ -1,4 +1,5 @@
 from datetime import UTC, datetime, timedelta
+from secrets import token_urlsafe
 
 import jwt
 from pwdlib import PasswordHash
@@ -6,6 +7,8 @@ from pwdlib import PasswordHash
 from app.config import get_settings
 
 password_hasher = PasswordHash.recommended()
+# Unknown accounts receive the same expensive password verification as known accounts.
+DUMMY_PASSWORD_HASH = password_hasher.hash(token_urlsafe(32))
 JWT_ALGORITHM = "HS256"
 JWT_ISSUER = "zero-to-freedom"
 

@@ -9,19 +9,28 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import sessionmaker
 
-from app.database import get_db
-from app.main import app
-
 raw_url = os.environ.get("TEST_DATABASE_URL", "")
-if not raw_url:
-    raise RuntimeError(
-        "TEST_DATABASE_URL is required; tests must run against disposable CI PostgreSQL."
-    )
+if (
+    os.environ.get("ENVIRONMENT") != "test"
+    or os.environ.get("GITHUB_ACTIONS") != "true"
+    or raw_url != os.environ.get("DATABASE_URL")
+    or os.environ.get("MIGRATION_DATABASE_URL")
+    or not raw_url
+):
+    raise RuntimeError("Tests require the dedicated disposable GitHub Actions database.")
 parsed = make_url(raw_url)
-if parsed.drivername not in {"postgresql", "postgresql+psycopg"}:
-    raise RuntimeError("Tests only accept PostgreSQL.")
-if parsed.host not in {"127.0.0.1", "localhost", "::1"} or parsed.database != "finance_ci":
+if (
+    parsed.drivername != "postgresql+psycopg"
+    or parsed.host != "127.0.0.1"
+    or parsed.port != 5432
+    or parsed.database != "finance_ci"
+    or parsed.query
+):
     raise RuntimeError("Tests only accept the dedicated loopback finance_ci database.")
+
+# Validate every database setting before importing the application or its engine.
+from app.database import get_db  # noqa: E402
+from app.main import app  # noqa: E402
 
 admin_engine = create_engine(raw_url, pool_pre_ping=True)
 schema_name = "test_" + uuid4().hex
