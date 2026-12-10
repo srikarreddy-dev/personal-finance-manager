@@ -1,6 +1,7 @@
 const API = (import.meta.env.VITE_API_URL || "").replace(/\/$/, "");
 export type Transaction = {id:string;amount:string;kind:"income"|"expense";category:string;description:string|null;occurred_at:string};
 export type Summary = {year:number;month:number;income:string;expenses:string;net_cash_flow:string;expense_by_category:{category:string;amount:string}[]};
+export type MonthlyReport = Summary & {currency:string;budget_total:string;unbudgeted_expenses:string;budget_breakdown:{category:string;limit:string;spent:string;remaining:string}[]};
 export type Goal = {id:string;name:string;target_amount:string;saved_amount:string;target_date:string|null;status:string;created_at?:string};
 export type GoalEntry = {id:string;goal_id:string;amount:string;entry_type:"contribution"|"withdrawal";note:string|null;occurred_at:string;created_at?:string};
 export type Budget = {id:string;category:string;monthly_limit:string;year:number;month:number};
@@ -29,3 +30,18 @@ export async function request<T>(path:string, options:RequestInit={}):Promise<T>
 }
 export async function signIn(email:string,password:string){const form=new URLSearchParams({username:email,password});const result=await request<{access_token:string}>("/auth/token",{method:"POST",body:form,headers:{"Content-Type":"application/x-www-form-urlencoded"}});if(typeof result.access_token!=="string"||!result.access_token)throw new Error("Invalid sign-in response.");setToken(result.access_token);}
 export async function signUp(email:string,password:string){await request("/auth/register",{method:"POST",body:JSON.stringify({email,password})});await signIn(email,password);}
+
+export async function downloadCSV(year:number, month:number, signal?:AbortSignal):Promise<string>{
+ const current=getToken();
+ if(!API || !current)throw new Error("Sign in before exporting data.");
+ const response=await fetch(API+"/account/transactions.csv?year="+year+"&month="+month,{
+   headers:{Authorization:"Bearer "+current},cache:"no-store",signal
+ });
+ if(!response.ok){
+   const body=await response.json().catch(()=>({}));
+   throw new ApiError(typeof body.detail==="string"?body.detail:"Could not export transactions.",response.status);
+ }
+ if(getToken()!==current)throw new Error("Session ended.");
+ if(!response.headers.get("Content-Type")?.includes("text/csv"))throw new Error("Unexpected export response.");
+ return response.text();
+}

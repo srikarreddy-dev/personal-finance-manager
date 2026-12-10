@@ -113,5 +113,7 @@ def export_transactions_csv(
         ])
     return Response(
         content=buffer.getvalue(), media_type="text/csv; charset=utf-8",
-        headers={"Content-Disposition": f'attachment; filename="transactions-{year}-{month:02}.csv"'},
+        headers={
+            "Content-Disposition": f'attachment; filename="transactions-{year}-{month:02}.csv"'
+        },
     )

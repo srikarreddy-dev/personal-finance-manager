@@ -5,8 +5,8 @@ import {
   Plus, ShieldCheck, Trash2, Wallet, X,
 } from "lucide-react";
 import {
-  ApiError, getToken, request as apiRequest, setToken, signIn, signUp,
-  type Budget, type Goal, type GoalEntry, type Summary, type Transaction,
+  ApiError, downloadCSV, getToken, request as apiRequest, setToken, signIn, signUp,
+  type Budget, type Goal, type GoalEntry, type MonthlyReport, type Summary, type Transaction,
 } from "./api";
 
 const money = (value: string | number) =>
@@ -17,12 +17,13 @@ const monthNow = () => {
   return date.getFullYear() + "-" + String(date.getMonth() + 1).padStart(2, "0");
 };
 const today = () => monthNow() + "-" + String(new Date().getDate()).padStart(2, "0");
-type Page = "Overview" | "Transactions" | "Budgets" | "Savings goals";
+type Page = "Overview" | "Transactions" | "Budgets" | "Savings goals" | "Reports";
 type Dialog =
   | { kind: "transaction"; item?: Transaction }
   | { kind: "budget"; item?: Budget }
   | { kind: "goal"; item?: Goal }
   | { kind: "entry"; goal: Goal }
+  | { kind: "password" }
   | null;
 
 export default function App() {
@@ -113,6 +114,11 @@ function Workspace({token, initialEmail, onLogout}: {token:string;initialEmail:s
   const [formMonth, setFormMonth] = useState(new Date().getMonth() + 1);
   const [entryType, setEntryType] = useState<"contribution" | "withdrawal">("contribution");
   const [formNote, setFormNote] = useState("");
+  const [currentPassword,setCurrentPassword]=useState("");
+  const [newPassword,setNewPassword]=useState("");
+  const [confirmPassword,setConfirmPassword]=useState("");
+  const [report,setReport]=useState<MonthlyReport|null>(null);
+  const [reportError,setReportError]=useState("");
   const [expandedGoalId, setExpandedGoalId] = useState("");
   const [goalEntries, setGoalEntries] = useState<GoalEntry[]>([]);
   const [year, monthNumber] = month.split("-").map(Number);
@@ -154,6 +160,30 @@ function Workspace({token, initialEmail, onLogout}: {token:string;initialEmail:s
     } finally {
       setBusy(false);
     }
+  }
+
+  async function exportTransactions() {
+    if (busy || !window.confirm("Download this month’s private transactions as CSV? Store the file securely.")) return;
+    setBusy(true);
+    setError("");
+    try {
+      const content = await downloadCSV(year, monthNumber);
+      if (!active()) return;
+      const url = URL.createObjectURL(new Blob([content],{type:"text/csv;charset=utf-8"}));
+      const link = document.createElement("a");
+      link.href=url;
+      link.download="transactions-"+month+".csv";
+      document.body.appendChild(link); link.click(); link.remove();
+      window.setTimeout(()=>URL.revokeObjectURL(url),1000);
+    } catch(cause) {
+      if(active() && cause instanceof ApiError && cause.status===401)onLogout();
+      else if(active())setError(cause instanceof Error?cause.message:"CSV export failed.");
+    } finally {setBusy(false);}
+  }
+
+  function openPassword() {
+    setCurrentPassword("");setNewPassword("");setConfirmPassword("");setError("");
+    setDialog({kind:"password"});
   }
 
   async function load(signal?:AbortSignal) {
@@ -219,6 +249,22 @@ function Workspace({token, initialEmail, onLogout}: {token:string;initialEmail:s
     return () => { document.removeEventListener("keydown", onKeyDown); if(previous?.isConnected)previous.focus(); };
   }, [dialog, busy]);
 
+  useEffect(()=>{
+    if(page!=="Reports" || loadedMonth!==month)return;
+    const controller=new AbortController();
+    setReport(null);setReportError("");
+    request<MonthlyReport>("/analytics/report?year="+year+"&month="+monthNumber,{signal:controller.signal})
+      .then(value=>{if(active()&&!controller.signal.aborted)setReport(value);})
+      .catch(cause=>{if(active()&&!controller.signal.aborted)setReportError(cause instanceof Error?cause.message:"Report unavailable.");});
+    return ()=>controller.abort();
+  },[page,month,loadedMonth,token]);
+
+  useEffect(()=>{
+    if(dialog?.kind!=="password"){
+      setCurrentPassword("");setNewPassword("");setConfirmPassword("");
+    }
+  },[dialog]);
+
   function openTransaction(item?: Transaction) {
     setFormAmount(item?.amount ?? "");
     setFormKind(item?.kind ?? "expense");
@@ -257,6 +303,15 @@ function Workspace({token, initialEmail, onLogout}: {token:string;initialEmail:s
     setBusy(true);
     setError("");
     try {
+      if(dialog.kind==="password"){
+        if(newPassword!==confirmPassword)throw new Error("New passwords do not match.");
+        await request("/auth/password",{method:"POST",body:JSON.stringify({
+          current_password:currentPassword,new_password:newPassword
+        })});
+        setCurrentPassword("");setNewPassword("");setConfirmPassword("");
+        onLogout();
+        return;
+      }
       if (dialog.kind === "transaction") {
         const payload = {
           amount: formAmount, kind: formKind, category: formCategory,
@@ -341,8 +396,8 @@ function Workspace({token, initialEmail, onLogout}: {token:string;initialEmail:s
     }
   }
 
-  const navigation: Page[] = ["Overview", "Transactions", "Budgets", "Savings goals"];
-  const navigationIcons = [<LayoutDashboard />, <CreditCard />, <CalendarDays />, <GoalIcon />];
+  const navigation: Page[] = ["Overview", "Transactions", "Budgets", "Savings goals", "Reports"];
+  const navigationIcons = [<LayoutDashboard />, <CreditCard />, <CalendarDays />, <GoalIcon />, <ChartNoAxesCombined />];
 
   return (
     <div className="app-shell">
@@ -370,12 +425,38 @@ function Workspace({token, initialEmail, onLogout}: {token:string;initialEmail:s
             <input aria-label="Reporting month" type="month" value={month} onChange={(event) => { if(event.target.value) setMonth(event.target.value); }} disabled={busy} />
             <button className="mobile-logout icon-button" aria-label="Sign out" onClick={onLogout}><LogOut size={16}/></button>
             <button className="icon-button export-action" type="button" disabled={busy} onClick={()=>void exportMyData()}>Export my data</button>
+            <button className="icon-button export-action" type="button" disabled={busy} onClick={openPassword}>Change password</button>
             <div className="avatar">{email.slice(0, 1).toUpperCase() || "Y"}</div>
           </div>
         </header>
         {error && <div className="notice" role="alert">{error}</div>}
 
         {loadedMonth !== month && <div className="panel" role="status">{error ? <button className="text-button" onClick={()=>void load()}>Retry loading financial data</button> : "Loading financial data…"}</div>}
+        {loadedMonth === month && page === "Reports" && (
+          <article className="panel">
+            <div className="panel-heading"><div><p className="eyebrow">MONTHLY REVIEW</p><h3>Financial report</h3></div>
+              <button className="primary" disabled={busy} onClick={()=>void exportTransactions()}>Export transactions CSV</button>
+            </div>
+            {reportError && <p className="error" role="alert">{reportError}</p>}
+            {!report&&!reportError&&<p role="status">Loading report…</p>}
+            {report&&report.year===year&&report.month===monthNumber&&<>
+              <div className="report-grid">
+                <div><small>Income</small><strong>{money(report.income)}</strong></div>
+                <div><small>Expenses</small><strong>{money(report.expenses)}</strong></div>
+                <div><small>Net cash flow</small><strong>{money(report.net_cash_flow)}</strong></div>
+                <div><small>Budget total</small><strong>{money(report.budget_total)}</strong></div>
+                <div><small>Unbudgeted spending</small><strong>{money(report.unbudgeted_expenses)}</strong></div>
+              </div>
+              <h4>Budget performance</h4>
+              <div className="table-wrap"><table><thead><tr><th>Category</th><th>Limit</th><th>Spent</th><th>Remaining</th></tr></thead>
+                <tbody>{report.budget_breakdown.map(row=><tr key={row.category}><td>{row.category}</td><td>{money(row.limit)}</td><td>{money(row.spent)}</td><td>{money(row.remaining)}</td></tr>)}</tbody>
+              </table></div>
+              {!report.budget_breakdown.length&&<p className="empty">No budgets recorded for this month.</p>}
+              <p className="muted">Cash flow is income minus expenses, not a bank balance. Savings ledger activity is tracked separately.</p>
+            </>}
+          </article>
+        )}
+
         {loadedMonth === month && page === "Overview" && (
           <>
             <div className="welcome">
@@ -484,10 +565,16 @@ function Workspace({token, initialEmail, onLogout}: {token:string;initialEmail:s
           <div className="modal-backdrop" onClick={() => {if(!busy)setDialog(null);}}>
             <form ref={modalRef} role="dialog" aria-modal="true" aria-labelledby="dialog-title" className="modal" onSubmit={submitDialog} onClick={(event) => event.stopPropagation()}>
               <div className="panel-heading">
-                <h3 id="dialog-title">{dialog.kind === "transaction" ? (dialog.item ? "Edit transaction" : "New transaction") : dialog.kind === "budget" ? (dialog.item ? "Edit budget" : "New budget") : dialog.kind === "goal" ? (dialog.item ? "Edit savings goal" : "New savings goal") : "Record " + entryType}</h3>
+                <h3 id="dialog-title">{dialog.kind === "password" ? "Change password" : dialog.kind === "transaction" ? (dialog.item ? "Edit transaction" : "New transaction") : dialog.kind === "budget" ? (dialog.item ? "Edit budget" : "New budget") : dialog.kind === "goal" ? (dialog.item ? "Edit savings goal" : "New savings goal") : "Record " + entryType}</h3>
                 <button type="button" className="close" aria-label="Close dialog" disabled={busy} onClick={() => setDialog(null)}><X size={20} /></button>
               </div>
-              {dialog.kind === "transaction" && (
+              {dialog.kind==="password"&&<>
+              <p className="muted">Changing your password signs you out of all existing sessions.</p>
+              <label>Current password<input type="password" autoComplete="current-password" required maxLength={128} value={currentPassword} onChange={e=>setCurrentPassword(e.target.value)}/></label>
+              <label>New password<input type="password" autoComplete="new-password" required minLength={12} maxLength={128} value={newPassword} onChange={e=>setNewPassword(e.target.value)}/></label>
+              <label>Confirm new password<input type="password" autoComplete="new-password" required minLength={12} maxLength={128} value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)}/></label>
+            </>}
+            {dialog.kind === "transaction" && (
                 <>
                   <div className="toggle"><button type="button" className={formKind === "expense" ? "chosen" : ""} onClick={() => setFormKind("expense")}>Expense</button><button type="button" className={formKind === "income" ? "chosen" : ""} onClick={() => setFormKind("income")}>Income</button></div>
                   <label>Amount (₹)<input type="number" required min="0.01" step="0.01" value={formAmount} onChange={(event) => setFormAmount(event.target.value)} /></label>
