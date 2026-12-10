@@ -1,8 +1,10 @@
 """Owner-only portable export. Never includes credentials or other users' data."""
-from datetime import UTC, datetime
+import csv
+from datetime import UTC, date, datetime
+from io import StringIO
 from decimal import Decimal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -74,3 +76,42 @@ def export_account(db: Session = Depends(get_db), user: User = Depends(get_curre
             GoalEntryOut.model_validate(row).model_dump(mode="json") for row in entries
         ],
     }
+
+
+def spreadsheet_safe(value: str) -> str:
+    # Prefix every potentially executable text cell; quoting alone is not enough.
+    if value.lstrip().startswith(("=", "+", "-", "@")) or value.startswith(("\t", "\r", "\n")):
+        return "'" + value
+    return value
+
+
+@router.get("/transactions.csv")
+def export_transactions_csv(
+    year: int = Query(ge=2000, le=2200),
+    month: int = Query(ge=1, le=12),
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    start = date(year, month, 1)
+    end = date(year + (month == 12), month % 12 + 1, 1)
+    rows = bounded_rows(
+        db, select(Transaction)
+        .where(
+            Transaction.owner_id == user.id,
+            Transaction.occurred_at >= start,
+            Transaction.occurred_at < end,
+        )
+        .order_by(Transaction.occurred_at, Transaction.created_at, Transaction.id),
+    )
+    buffer = StringIO(newline="")
+    writer = csv.writer(buffer, quoting=csv.QUOTE_ALL)
+    writer.writerow(["date", "kind", "category", "amount_inr", "description"])
+    for row in rows:
+        writer.writerow([
+            row.occurred_at.isoformat(), row.kind, spreadsheet_safe(row.category),
+            format(row.amount, ".2f"), spreadsheet_safe(row.description or ""),
+        ])
+    return Response(
+        content=buffer.getvalue(), media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="transactions-{year}-{month:02}.csv"'},
+    )

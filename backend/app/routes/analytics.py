@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.dependencies import get_current_user
-from app.models import Transaction, User
+from app.models import Budget, Transaction, User
 
 router = APIRouter(prefix="/analytics", tags=["analytics"])
 
@@ -53,4 +53,46 @@ def monthly_summary(
             {"category": name, "amount": money(Decimal(amount))}
             for name, amount in categories
         ],
+    }
+
+
+@router.get("/report")
+def monthly_report(
+    year: int = Query(ge=2000, le=2200),
+    month: int = Query(ge=1, le=12),
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    summary = monthly_summary(year=year, month=month, db=db, user=user)
+    planned = db.scalars(
+        select(Budget)
+        .where(Budget.owner_id == user.id, Budget.year == year, Budget.month == month)
+        .order_by(Budget.category, Budget.id)
+    ).all()
+    actual = {
+        item["category"]: Decimal(item["amount"]) for item in summary["expense_by_category"]
+    }
+
+    def money(value: Decimal) -> str:
+        return format(value.quantize(Decimal("0.01")), ".2f")
+
+    limits = {budget.category: budget.monthly_limit for budget in planned}
+    rows = [
+        {
+            "category": budget.category,
+            "limit": money(budget.monthly_limit),
+            "spent": money(actual.get(budget.category, Decimal(0))),
+            "remaining": money(budget.monthly_limit - actual.get(budget.category, Decimal(0))),
+        }
+        for budget in planned
+    ]
+    unbudgeted = sum(
+        (amount for category, amount in actual.items() if category not in limits), Decimal(0)
+    )
+    return {
+        **summary,
+        "currency": "INR",
+        "budget_total": money(sum(limits.values(), Decimal(0))),
+        "unbudgeted_expenses": money(unbudgeted),
+        "budget_breakdown": rows,
     }

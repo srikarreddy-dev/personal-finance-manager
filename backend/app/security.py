@@ -24,7 +24,8 @@ def verify_password(password: str, password_hash: str) -> bool:
 
 def credential_binding(password_hash: str) -> str:
     secret = get_settings().jwt_secret_key.encode("utf-8")
-    return hmac_new(secret, b"credential-binding-v1:" + password_hash.encode(), "sha256").hexdigest()
+    message = b"credential-binding-v1:" + password_hash.encode()
+    return hmac_new(secret, message, "sha256").hexdigest()
 
 
 def create_access_token(subject: str, password_hash: str) -> str:

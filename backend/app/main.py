@@ -56,6 +56,7 @@ def create_app() -> FastAPI:
     )
     if settings.allowed_host_list != ["*"]:
         app.add_middleware(TrustedHostMiddleware, allowed_hosts=settings.allowed_host_list)
+    app.add_middleware(AdmissionMiddleware)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origin_list,
@@ -64,7 +65,6 @@ def create_app() -> FastAPI:
         allow_headers=["Authorization", "Content-Type"],
         max_age=600,
     )
-    app.add_middleware(AdmissionMiddleware)
     app.add_middleware(SecurityHeadersMiddleware)
 
     app.include_router(auth.router)
