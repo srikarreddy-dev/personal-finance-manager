@@ -1,7 +1,7 @@
 name: Cloud CI
 on:
   push:
-    branches: [main, cloud-first-v1]
+    branches: [main, cloud-first-v1, commercial/budget-variance-preview]
   pull_request:
     branches: [main]
   workflow_dispatch:
