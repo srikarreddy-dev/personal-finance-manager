@@ -1,3 +1,4 @@
+from datetime import date
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
@@ -18,18 +19,23 @@ def list_transactions(
     month: int | None = Query(default=None, ge=1, le=12),
     kind: str | None = Query(default=None, pattern="^(income|expense)$"),
     limit: int = Query(default=100, ge=1, le=500),
+    offset: int = Query(default=0, ge=0, le=100000),
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     query = select(Transaction).where(Transaction.owner_id == user.id)
     if year is not None:
-        query = query.where(extract("year", Transaction.occurred_at) == year)
-    if month is not None:
+        start = date(year, month or 1, 1)
+        end = (date(year + (month == 12), month % 12 + 1, 1)
+               if month is not None else date(year + 1, 1, 1))
+        query = query.where(Transaction.occurred_at >= start, Transaction.occurred_at < end)
+    elif month is not None:
         query = query.where(extract("month", Transaction.occurred_at) == month)
     if kind:
         query = query.where(Transaction.kind == kind)
     return db.scalars(
-        query.order_by(Transaction.occurred_at.desc(), Transaction.created_at.desc()).limit(limit)
+        query.order_by(Transaction.occurred_at.desc(), Transaction.created_at.desc(),
+                       Transaction.id.desc()).offset(offset).limit(limit)
     ).all()
 
 

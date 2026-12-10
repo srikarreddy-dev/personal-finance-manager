@@ -2,7 +2,7 @@ from datetime import date
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import extract, func, select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -19,24 +19,26 @@ def monthly_summary(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    filters = (
-        Transaction.owner_id == user.id,
-        extract("year", Transaction.occurred_at) == year,
-        extract("month", Transaction.occurred_at) == month,
-    )
-    income = db.scalar(select(func.coalesce(func.sum(Transaction.amount), 0)).where(
-        *filters, Transaction.kind == "income"
-    ))
-    expenses = db.scalar(select(func.coalesce(func.sum(Transaction.amount), 0)).where(
-        *filters, Transaction.kind == "expense"
-    ))
-    categories = db.execute(
-        select(Transaction.category, func.sum(Transaction.amount))
-        .where(*filters, Transaction.kind == "expense")
-        .group_by(Transaction.category)
-        .order_by(func.sum(Transaction.amount).desc())
+    start = date(year, month, 1)
+    end = date(year + (month == 12), month % 12 + 1, 1)
+    # One SQL statement gives a coherent view of this month's totals.
+    rows = db.execute(
+        select(Transaction.kind, Transaction.category, func.sum(Transaction.amount))
+        .where(
+            Transaction.owner_id == user.id,
+            Transaction.occurred_at >= start,
+            Transaction.occurred_at < end,
+        )
+        .group_by(Transaction.kind, Transaction.category)
     ).all()
-    income_value, expense_value = Decimal(income or 0), Decimal(expenses or 0)
+    income_value = sum(
+        (Decimal(amount) for kind, _, amount in rows if kind == "income"), Decimal(0)
+    )
+    categories = sorted(
+        [(name, Decimal(amount)) for kind, name, amount in rows if kind == "expense"],
+        key=lambda item: (-item[1], item[0]),
+    )
+    expense_value = sum((amount for _, amount in categories), Decimal(0))
 
     def money(value: Decimal) -> str:
         return format(value.quantize(Decimal("0.01")), ".2f")

@@ -3,7 +3,7 @@ from decimal import Decimal
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 
 class UserCreate(BaseModel):
@@ -32,6 +32,21 @@ class TransactionCreate(BaseModel):
     description: str | None = Field(default=None, max_length=500)
     occurred_at: date = Field(default_factory=date.today)
 
+    @field_validator("category")
+    @classmethod
+    def category_not_blank(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Category cannot be blank.")
+        return value
+
+    @field_validator("occurred_at")
+    @classmethod
+    def date_in_reporting_range(cls, value: date) -> date:
+        if not 2000 <= value.year <= 2200:
+            raise ValueError("Transaction date must be within the supported reporting years.")
+        return value
+
 
 class TransactionOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -51,6 +66,14 @@ class BudgetCreate(BaseModel):
     year: int = Field(ge=2000, le=2200)
     month: int = Field(ge=1, le=12)
 
+    @field_validator("category")
+    @classmethod
+    def category_not_blank(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Category cannot be blank.")
+        return value
+
 
 class BudgetOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -67,6 +90,14 @@ class GoalCreate(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     target_amount: Decimal = Field(gt=0, max_digits=14, decimal_places=2)
     target_date: date | None = None
+
+    @field_validator("name")
+    @classmethod
+    def name_not_blank(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Goal name cannot be blank.")
+        return value
 
 
 class GoalOut(BaseModel):

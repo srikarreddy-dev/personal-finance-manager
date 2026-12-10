@@ -27,7 +27,7 @@ def saved_amount(db: Session, goal_id: UUID) -> Decimal:
             )
         ).where(GoalEntry.goal_id == goal_id)
     )
-    return Decimal(value or 0)
+    return Decimal(value or 0).quantize(Decimal("0.01"))
 
 
 def goal_payload(db: Session, goal: Goal) -> dict:
@@ -56,7 +56,7 @@ def owned_goal(db: Session, goal_id: UUID, owner_id: UUID, lock: bool = False) -
 @router.get("", response_model=list[GoalOut])
 def list_goals(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     goals = db.scalars(
-        select(Goal).where(Goal.owner_id == user.id).order_by(Goal.created_at.desc())
+        select(Goal).where(Goal.owner_id == user.id).order_by(Goal.created_at.desc(), Goal.id.desc())
     ).all()
     return [goal_payload(db, goal) for goal in goals]
 
@@ -86,7 +86,7 @@ def update_goal(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    goal = owned_goal(db, goal_id, user.id)
+    goal = owned_goal(db, goal_id, user.id, lock=True)
     goal.name = payload.name
     goal.target_amount = payload.target_amount
     goal.target_date = payload.target_date
@@ -101,7 +101,7 @@ def delete_goal(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    goal = owned_goal(db, goal_id, user.id)
+    goal = owned_goal(db, goal_id, user.id, lock=True)
     entries = db.scalar(
         select(func.count()).select_from(GoalEntry).where(GoalEntry.goal_id == goal.id)
     )
@@ -120,7 +120,7 @@ def list_goal_entries(
 ):
     owned_goal(db, goal_id, user.id)
     return db.scalars(
-        select(GoalEntry).where(GoalEntry.goal_id == goal_id).order_by(GoalEntry.occurred_at.desc())
+        select(GoalEntry).where(GoalEntry.goal_id == goal_id).order_by(GoalEntry.occurred_at.desc(), GoalEntry.created_at.desc(), GoalEntry.id.desc())
     ).all()
 
 
