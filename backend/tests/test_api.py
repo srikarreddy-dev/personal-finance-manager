@@ -96,6 +96,29 @@ def test_analytics_are_owner_scoped(client):
     assert result["expense_by_category"] == [{"category": "Food", "amount": "120.25"}]
 
 
+def test_budget_variance_owner_scope(client):
+    register(client, "variance@example.com")
+    register(client, "variance-other@example.com")
+    owner = login(client, "variance@example.com")
+    other = login(client, "variance-other@example.com")
+    assert client.post("/budgets", headers=owner, json={
+        "category": "Food", "monthly_limit": "100.00", "year": 2026, "month": 12,
+    }).status_code == 201
+    for headers, amount in ((owner, "120.25"), (other, "500.00")):
+        assert client.post("/transactions", headers=headers, json={
+            "amount": amount, "kind": "expense", "category": "Food",
+            "occurred_at": "2026-12-03",
+        }).status_code == 201
+    path = "/analytics/budget-variance?year=2026&month=12"
+    response = client.get(path, headers=owner)
+    assert response.status_code == 200
+    assert response.json()["categories"] == [{
+        "category": "Food", "limit": "100.00", "spent": "120.25",
+        "remaining": "-20.25", "over_budget": True,
+    }]
+    assert client.get(path, headers=other).json()["categories"] == []
+
+
 def test_login_throttling(client):
     register(client, "limited@example.com")
     for _ in range(5):
