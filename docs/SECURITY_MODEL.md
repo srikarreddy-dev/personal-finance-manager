@@ -17,3 +17,6 @@ Shared API-wide rate limiting and bot protection; account recovery, email verifi
 
 ## Verification gates
 CI runs concurrent login regressions on isolated PostgreSQL 16 and 18, a strict Python requirements audit, npm audit, and the browser journey. Python audit findings must be reviewed and remediated before deployment. The audit tool is installed in a separate CI job; its version and resolved dependencies are not yet locked. No schema migration is required for the new per-account lock.
+
+## Data portability and financial query safeguards
+The owner-only account export provides JSON with Decimal strings, account metadata, transactions, budgets, goals, and ledger entries. It never includes password hashes or tokens, rejects unauthenticated requests, and limits each collection to 10,000 rows. It is not an atomic database snapshot or a replacement for tested backups. Keep downloaded exports private. Date-range queries use stable ordering and the existing owner/date index; goal mutations lock the parent goal. Production configuration rejects wildcard CORS origins and extra database URL connection options; loopback HTTP is allowed only for the existing CI smoke-test configuration. No schema migration is introduced.

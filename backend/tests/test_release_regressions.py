@@ -1,11 +1,13 @@
-from app.config import Settings
 import pytest
+
+from app.config import Settings
 
 
 def create_user(client, label):
     email = f"{label}@example.com"
     password = "Synthetic-ci-password-123!"
-    assert client.post("/auth/register", json={"email": email, "password": password}).status_code == 201
+    registered = client.post("/auth/register", json={"email": email, "password": password})
+    assert registered.status_code == 201
     response = client.post("/auth/token", data={"username": email, "password": password})
     assert response.status_code == 200
     return {"Authorization": "Bearer " + response.json()["access_token"]}
@@ -58,7 +60,9 @@ def test_reporting_boundaries_pagination_and_blank_input(client):
     assert summary["expenses"] == "20.10"
     assert summary["net_cash_flow"] == "-20.10"
     first = client.get("/transactions?year=2026&month=12&limit=1", headers=headers).json()
-    second = client.get("/transactions?year=2026&month=12&limit=1&offset=1", headers=headers).json()
+    second = client.get(
+        "/transactions?year=2026&month=12&limit=1&offset=1", headers=headers,
+    ).json()
     assert first[0]["occurred_at"] == "2026-12-31"
     assert second[0]["occurred_at"] == "2026-12-01"
     assert client.post("/transactions", headers=headers, json={

@@ -72,6 +72,7 @@ test("synthetic financial journey and browser account isolation",async({page})=>
   await expect(page.locator(".goal-card")).toContainText("₹7,500.00 saved");
   await page.getByRole("button",{name:"View ledger for Emergency Fund"}).click();
   await expect(page.locator(".ledger-row")).toHaveCount(2);
+  await page.getByRole("button",{name:"Export my data",exact:true}).click({ trial:true });
   await page.getByRole("button",{name:"Record withdrawal from Emergency Fund",exact:true}).click();
   await amount(page,"Amount (₹)").fill("7500.01");
   await page.getByLabel("Date",{exact:true}).fill("2026-12-15");
@@ -80,6 +81,19 @@ test("synthetic financial journey and browser account isolation",async({page})=>
   await page.getByRole("button",{name:"Close dialog"}).click();
   await expect(page.locator(".goal-card")).toContainText("₹7,500.00 saved");
 
+  // Verify the export through the UI and confirm the browser downloads a JSON file.
+  page.once("dialog", dialog=>dialog.accept());
+  const downloaded = page.waitForEvent("download");
+  await page.getByRole("button",{name:"Export my data",exact:true}).click();
+  const download = await downloaded;
+  expect(download.suggestedFilename()).toMatch(/^zero-to-freedom-export-.*\.json$/);
+  await download.delete();
+  // Verify the keyboard can enter and dismiss a financial form.
+  await page.getByRole("button",{name:"Create goal",exact:true}).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(page.getByLabel("Goal name")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.setViewportSize({width:390,height:844});
   await page.getByRole("button",{name:"Sign out",exact:true}).click();
   await expect(page.getByRole("button",{name:"Sign in securely"})).toBeVisible();

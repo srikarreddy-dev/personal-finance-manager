@@ -56,7 +56,8 @@ def owned_goal(db: Session, goal_id: UUID, owner_id: UUID, lock: bool = False) -
 @router.get("", response_model=list[GoalOut])
 def list_goals(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     goals = db.scalars(
-        select(Goal).where(Goal.owner_id == user.id).order_by(Goal.created_at.desc(), Goal.id.desc())
+        select(Goal).where(Goal.owner_id == user.id)
+        .order_by(Goal.created_at.desc(), Goal.id.desc())
     ).all()
     return [goal_payload(db, goal) for goal in goals]
 
@@ -120,7 +121,8 @@ def list_goal_entries(
 ):
     owned_goal(db, goal_id, user.id)
     return db.scalars(
-        select(GoalEntry).where(GoalEntry.goal_id == goal_id).order_by(GoalEntry.occurred_at.desc(), GoalEntry.created_at.desc(), GoalEntry.id.desc())
+        select(GoalEntry).where(GoalEntry.goal_id == goal_id)
+        .order_by(GoalEntry.occurred_at.desc(), GoalEntry.created_at.desc(), GoalEntry.id.desc())
     ).all()
 
 
