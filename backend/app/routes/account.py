@@ -1,8 +1,8 @@
 """Owner-only portable export. Never includes credentials or other users' data."""
 import csv
 from datetime import UTC, date, datetime
-from io import StringIO
 from decimal import Decimal
+from io import StringIO
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy import select
