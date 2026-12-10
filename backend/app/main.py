@@ -7,7 +7,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app.config import get_settings
 from app.database import get_db
-from app.routes import analytics, auth, budgets, goals, transactions
+from app.routes import account, analytics, auth, budgets, goals, transactions
 
 
 class SecurityHeadersMiddleware:
@@ -66,6 +66,7 @@ def create_app() -> FastAPI:
     app.add_middleware(SecurityHeadersMiddleware)
 
     app.include_router(auth.router)
+    app.include_router(account.router)
     app.include_router(transactions.router)
     app.include_router(budgets.router)
     app.include_router(goals.router)

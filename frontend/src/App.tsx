@@ -73,14 +73,14 @@ export default function App() {
           </div>
           <form onSubmit={authenticate} className="stack">
             <label>Email address
-              <input type="email" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" />
+              <input type="email" autoComplete="email" maxLength={320} required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" />
             </label>
             <label>Password
-              <input type="password" minLength={12} required value={password} onChange={(event) => setPassword(event.target.value)} placeholder="At least 12 characters" />
+              <input type="password" autoComplete={tab === "signup" ? "new-password" : "current-password"} minLength={12} maxLength={128} required value={password} onChange={(event) => setPassword(event.target.value)} placeholder="At least 12 characters" />
             </label>
             <button className="primary" disabled={busy}>{busy ? "Please wait…" : tab === "signup" ? "Create your account" : "Sign in securely"}</button>
           </form>
-          {error && <p className="error">{error}</p>}
+          {error && <p className="error" role="alert">{error}</p>}
           <p className="secure"><ShieldCheck size={15} /> Your financial data is private to your account.</p>
         </section>
       </main>
@@ -101,6 +101,7 @@ function Workspace({token, initialEmail, onLogout}: {token:string;initialEmail:s
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [dialog, setDialog] = useState<Dialog>(null);
+  const modalRef = useRef<HTMLFormElement>(null);
   const [formAmount, setFormAmount] = useState("");
   const [formKind, setFormKind] = useState<"income" | "expense">("expense");
   const [formCategory, setFormCategory] = useState("");
@@ -129,6 +130,29 @@ function Workspace({token, initialEmail, onLogout}: {token:string;initialEmail:s
     } catch(error) {
       if(active() && error instanceof ApiError && error.status===401)onLogout();
       throw error;
+    }
+  }
+
+  async function exportMyData() {
+    if (busy || !window.confirm("Download a private JSON file containing your financial records? Store it securely.")) return;
+    setBusy(true);
+    setError("");
+    try {
+      const result = await request<unknown>("/account/export");
+      if (!active()) return;
+      const blob = new Blob([JSON.stringify(result, null, 2)], {type:"application/json"});
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "zero-to-freedom-export-" + today() + ".json";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (cause) {
+      if(active())setError(cause instanceof Error ? cause.message : "Could not export your data.");
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -167,6 +191,33 @@ function Workspace({token, initialEmail, onLogout}: {token:string;initialEmail:s
       .catch(()=>{});
     return ()=>controller.abort();
   },[token]);
+
+  useEffect(() => {
+    if (!dialog) return;
+    const previous = document.activeElement as HTMLElement | null;
+    const modal = modalRef.current;
+    const focusables = () => Array.from(modal?.querySelectorAll<HTMLElement>(
+      'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex="0"]'
+    ) ?? []);
+    modal?.querySelector<HTMLElement>("input:not([disabled])")?.focus();
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape" && !busy) {
+        event.preventDefault();
+        setDialog(null);
+      }
+      if (event.key !== "Tab") return;
+      const elements = focusables();
+      const first = elements[0], last = elements[elements.length - 1];
+      if (!first) { event.preventDefault(); return; }
+      if (event.shiftKey && (document.activeElement === first || !modal?.contains(document.activeElement))) {
+        event.preventDefault(); last.focus();
+      } else if (!event.shiftKey && (document.activeElement === last || !modal?.contains(document.activeElement))) {
+        event.preventDefault(); first.focus();
+      }
+    }
+    document.addEventListener("keydown", onKeyDown);
+    return () => { document.removeEventListener("keydown", onKeyDown); if(previous?.isConnected)previous.focus(); };
+  }, [dialog, busy]);
 
   function openTransaction(item?: Transaction) {
     setFormAmount(item?.amount ?? "");
@@ -302,7 +353,7 @@ function Workspace({token, initialEmail, onLogout}: {token:string;initialEmail:s
         </div>
         <div className="nav-label">WORKSPACE</div>
         {navigation.map((item, index) => (
-          <button key={item} className={"nav-item " + (page === item ? "active" : "")} onClick={() => setPage(item)}>
+          <button key={item} aria-current={page === item ? "page" : undefined} className={"nav-item " + (page === item ? "active" : "")} onClick={() => setPage(item)}>
             {navigationIcons[index]}{item}
           </button>
         ))}
@@ -318,6 +369,7 @@ function Workspace({token, initialEmail, onLogout}: {token:string;initialEmail:s
           <div className="top-actions">
             <input aria-label="Reporting month" type="month" value={month} onChange={(event) => { if(event.target.value) setMonth(event.target.value); }} disabled={busy} />
             <button className="mobile-logout icon-button" aria-label="Sign out" onClick={onLogout}><LogOut size={16}/></button>
+            <button className="icon-button export-action" type="button" disabled={busy} onClick={()=>void exportMyData()}>Export my data</button>
             <div className="avatar">{email.slice(0, 1).toUpperCase() || "Y"}</div>
           </div>
         </header>
@@ -430,9 +482,9 @@ function Workspace({token, initialEmail, onLogout}: {token:string;initialEmail:s
 
         {dialog && (
           <div className="modal-backdrop" onClick={() => {if(!busy)setDialog(null);}}>
-            <form className="modal" onSubmit={submitDialog} onClick={(event) => event.stopPropagation()}>
+            <form ref={modalRef} role="dialog" aria-modal="true" aria-labelledby="dialog-title" className="modal" onSubmit={submitDialog} onClick={(event) => event.stopPropagation()}>
               <div className="panel-heading">
-                <h3>{dialog.kind === "transaction" ? (dialog.item ? "Edit transaction" : "New transaction") : dialog.kind === "budget" ? (dialog.item ? "Edit budget" : "New budget") : dialog.kind === "goal" ? (dialog.item ? "Edit savings goal" : "New savings goal") : "Record " + entryType}</h3>
+                <h3 id="dialog-title">{dialog.kind === "transaction" ? (dialog.item ? "Edit transaction" : "New transaction") : dialog.kind === "budget" ? (dialog.item ? "Edit budget" : "New budget") : dialog.kind === "goal" ? (dialog.item ? "Edit savings goal" : "New savings goal") : "Record " + entryType}</h3>
                 <button type="button" className="close" aria-label="Close dialog" disabled={busy} onClick={() => setDialog(null)}><X size={20} /></button>
               </div>
               {dialog.kind === "transaction" && (
