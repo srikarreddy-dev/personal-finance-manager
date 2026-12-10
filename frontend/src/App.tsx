@@ -1,11 +1,11 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   ArrowDownLeft, ArrowUpRight, Banknote, CalendarDays, ChartNoAxesCombined,
   CreditCard, Goal as GoalIcon, History, LayoutDashboard, LogOut, Pencil,
   Plus, ShieldCheck, Trash2, Wallet, X,
 } from "lucide-react";
 import {
-  getToken, request, setToken, signIn, signUp,
+  ApiError, getToken, request as apiRequest, setToken, signIn, signUp,
   type Budget, type Goal, type GoalEntry, type Summary, type Transaction,
 } from "./api";
 
@@ -16,7 +16,7 @@ const monthNow = () => {
   const date = new Date();
   return date.getFullYear() + "-" + String(date.getMonth() + 1).padStart(2, "0");
 };
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => monthNow() + "-" + String(new Date().getDate()).padStart(2, "0");
 type Page = "Overview" | "Transactions" | "Budgets" | "Savings goals";
 type Dialog =
   | { kind: "transaction"; item?: Transaction }
@@ -30,6 +30,67 @@ export default function App() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [tab, setTab] = useState<"signin" | "signup">("signin");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function authenticate(event: FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      if (tab === "signup") await signUp(email, password);
+      else await signIn(email, password);
+      setTokenState(getToken());
+      setPassword("");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Authentication failed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function logout() {
+    setToken("");
+    setTokenState("");
+    setEmail("");
+    setPassword("");
+    setError("");
+    setBusy(false);
+  }
+
+  if (!token) {
+    return (
+      <main className="auth-shell">
+        <section className="auth-card">
+          <div className="brand-mark"><Wallet /></div>
+          <p className="eyebrow">YOUR MONEY, WITH PURPOSE</p>
+          <h1>Make room for <em>freedom.</em></h1>
+          <p className="muted">A thoughtful place to understand your money, build better habits, and move toward what matters.</p>
+          <div className="tabs">
+            <button className={tab === "signin" ? "selected" : ""} onClick={() => setTab("signin")}>Sign in</button>
+            <button className={tab === "signup" ? "selected" : ""} onClick={() => setTab("signup")}>Create account</button>
+          </div>
+          <form onSubmit={authenticate} className="stack">
+            <label>Email address
+              <input type="email" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" />
+            </label>
+            <label>Password
+              <input type="password" minLength={12} required value={password} onChange={(event) => setPassword(event.target.value)} placeholder="At least 12 characters" />
+            </label>
+            <button className="primary" disabled={busy}>{busy ? "Please wait…" : tab === "signup" ? "Create your account" : "Sign in securely"}</button>
+          </form>
+          {error && <p className="error">{error}</p>}
+          <p className="secure"><ShieldCheck size={15} /> Your financial data is private to your account.</p>
+        </section>
+      </main>
+    );
+  }
+
+  return <Workspace key={token} token={token} initialEmail={email} onLogout={logout} />;
+}
+
+function Workspace({token, initialEmail, onLogout}: {token:string;initialEmail:string;onLogout:()=>void}) {
+  const [email, setEmail] = useState(initialEmail);
   const [page, setPage] = useState<Page>("Overview");
   const [month, setMonth] = useState(monthNow());
   const [summary, setSummary] = useState<Summary | null>(null);
@@ -54,60 +115,64 @@ export default function App() {
   const [goalEntries, setGoalEntries] = useState<GoalEntry[]>([]);
   const [year, monthNumber] = month.split("-").map(Number);
 
-  async function load() {
+  const [loadedMonth,setLoadedMonth] = useState("");
+  const generation = useRef(0);
+  const ledgerGeneration = useRef(0);
+  const active = () => getToken() === token;
+  async function request<T>(path:string, options:RequestInit={}):Promise<T> {
+    if(!active())throw new Error("Session ended.");
+    try {
+      const result=await apiRequest<T>(path, options);
+      if(!active())throw new Error("Session ended.");
+      return result;
+    } catch(error) {
+      if(active() && error instanceof ApiError && error.status===401)onLogout();
+      throw error;
+    }
+  }
+
+  async function load(signal?:AbortSignal) {
+    const current=++generation.current;
+    setLoadedMonth("");
     setError("");
     try {
-      const [nextSummary, nextTransactions, allBudgets, allGoals] = await Promise.all([
-        request<Summary>("/analytics/summary?year=" + year + "&month=" + monthNumber),
-        request<Transaction[]>("/transactions?year=" + year + "&month=" + monthNumber),
-        request<Budget[]>("/budgets"),
-        request<Goal[]>("/goals"),
+      const [nextSummary,nextTransactions,allBudgets,allGoals]=await Promise.all([
+        request<Summary>("/analytics/summary?year="+year+"&month="+monthNumber,{signal}),
+        request<Transaction[]>("/transactions?year="+year+"&month="+monthNumber,{signal}),
+        request<Budget[]>("/budgets",{signal}),
+        request<Goal[]>("/goals",{signal}),
       ]);
+      if(!active() || signal?.aborted || current!==generation.current)return;
       setSummary(nextSummary);
       setTransactions(nextTransactions);
-      setBudgets(allBudgets.filter((item) => item.year === year && item.month === monthNumber));
+      setBudgets(allBudgets.filter(item=>item.year===year&&item.month===monthNumber));
       setGoals(allGoals);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not load your financial data.");
+      setLoadedMonth(month);
+    }catch(cause){
+      if(active() && !signal?.aborted && current===generation.current)setError(cause instanceof Error?cause.message:"Could not load your financial data.");
     }
   }
 
-  useEffect(() => {
-    if (token) void load();
-  }, [token, month]);
+  useEffect(()=>{
+    const controller=new AbortController();
+    void load(controller.signal);
+    return ()=>{controller.abort();generation.current++;};
+  },[token,month]);
 
-  useEffect(() => {
-    if (!token) return;
-    request<{ email: string }>("/auth/me")
-      .then((user) => setEmail(user.email))
-      .catch(() => {
-        setToken("");
-        setTokenState("");
-      });
-  }, [token]);
-
-  async function authenticate(event: FormEvent) {
-    event.preventDefault();
-    setBusy(true);
-    setError("");
-    try {
-      if (tab === "signup") await signUp(email, password);
-      else await signIn(email, password);
-      setTokenState(getToken());
-      setPassword("");
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Authentication failed.");
-    } finally {
-      setBusy(false);
-    }
-  }
+  useEffect(()=>{
+    const controller=new AbortController();
+    request<{email:string}>("/auth/me",{signal:controller.signal})
+      .then(user=>{if(active()&&!controller.signal.aborted)setEmail(user.email);})
+      .catch(()=>{});
+    return ()=>controller.abort();
+  },[token]);
 
   function openTransaction(item?: Transaction) {
     setFormAmount(item?.amount ?? "");
     setFormKind(item?.kind ?? "expense");
     setFormCategory(item?.category ?? "");
     setFormDescription(item?.description ?? "");
-    setFormDate(item?.occurred_at ?? today());
+    setFormDate(item?.occurred_at ?? (month===monthNow()?today():month+"-01"));
     setDialog({ kind: "transaction", item });
   }
 
@@ -136,7 +201,7 @@ export default function App() {
 
   async function submitDialog(event: FormEvent) {
     event.preventDefault();
-    if (!dialog) return;
+    if (!dialog || busy) return;
     setBusy(true);
     setError("");
     try {
@@ -193,7 +258,7 @@ export default function App() {
   }
 
   async function remove(path: string, message: string) {
-    if (!window.confirm(message)) return;
+    if (busy || !window.confirm(message)) return;
     setBusy(true);
     setError("");
     try {
@@ -207,6 +272,7 @@ export default function App() {
   }
 
   async function toggleGoalHistory(goal: Goal) {
+    const current = ++ledgerGeneration.current;
     if (expandedGoalId === goal.id) {
       setExpandedGoalId("");
       setGoalEntries([]);
@@ -214,50 +280,13 @@ export default function App() {
     }
     try {
       const entries = await request<GoalEntry[]>("/goals/" + goal.id + "/entries");
+      if(current !== ledgerGeneration.current || !active()) return;
       setGoalEntries(entries);
       setExpandedGoalId(goal.id);
       setError("");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not load the savings ledger.");
     }
-  }
-
-  function logout() {
-    setToken("");
-    setTokenState("");
-    setEmail("");
-    setSummary(null);
-    setTransactions([]);
-    setBudgets([]);
-    setGoals([]);
-  }
-
-  if (!token) {
-    return (
-      <main className="auth-shell">
-        <section className="auth-card">
-          <div className="brand-mark"><Wallet /></div>
-          <p className="eyebrow">YOUR MONEY, WITH PURPOSE</p>
-          <h1>Make room for <em>freedom.</em></h1>
-          <p className="muted">A thoughtful place to understand your money, build better habits, and move toward what matters.</p>
-          <div className="tabs">
-            <button className={tab === "signin" ? "selected" : ""} onClick={() => setTab("signin")}>Sign in</button>
-            <button className={tab === "signup" ? "selected" : ""} onClick={() => setTab("signup")}>Create account</button>
-          </div>
-          <form onSubmit={authenticate} className="stack">
-            <label>Email address
-              <input type="email" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" />
-            </label>
-            <label>Password
-              <input type="password" minLength={12} required value={password} onChange={(event) => setPassword(event.target.value)} placeholder="At least 12 characters" />
-            </label>
-            <button className="primary" disabled={busy}>{busy ? "Please wait…" : tab === "signup" ? "Create your account" : "Sign in securely"}</button>
-          </form>
-          {error && <p className="error">{error}</p>}
-          <p className="secure"><ShieldCheck size={15} /> Your financial data is private to your account.</p>
-        </section>
-      </main>
-    );
   }
 
   const navigation: Page[] = ["Overview", "Transactions", "Budgets", "Savings goals"];
@@ -278,7 +307,7 @@ export default function App() {
         ))}
         <div className="sidebar-bottom">
           <div className="privacy"><ShieldCheck size={17} /><span><b>Private by design</b><small>Your data stays yours.</small></span></div>
-          <button className="nav-item" onClick={logout}><LogOut />Sign out</button>
+          <button className="nav-item" onClick={onLogout}><LogOut />Sign out</button>
         </div>
       </aside>
 
@@ -286,13 +315,15 @@ export default function App() {
         <header className="topbar">
           <div><p className="eyebrow">YOUR FINANCIAL SPACE</p><h2>{page}</h2></div>
           <div className="top-actions">
-            <input aria-label="Reporting month" type="month" value={month} onChange={(event) => setMonth(event.target.value)} />
+            <input aria-label="Reporting month" type="month" value={month} onChange={(event) => { if(event.target.value) setMonth(event.target.value); }} disabled={busy} />
+            <button className="mobile-logout icon-button" aria-label="Sign out" onClick={onLogout}><LogOut size={16}/></button>
             <div className="avatar">{email.slice(0, 1).toUpperCase() || "Y"}</div>
           </div>
         </header>
         {error && <div className="notice" role="alert">{error}</div>}
 
-        {page === "Overview" && (
+        {loadedMonth !== month && <div className="panel" role="status">{error ? <button className="text-button" onClick={()=>void load()}>Retry loading financial data</button> : "Loading financial data…"}</div>}
+        {loadedMonth === month && page === "Overview" && (
           <>
             <div className="welcome">
               <div><p className="eyebrow">A LITTLE MORE CLARITY, EVERY DAY</p><h1>Your money has a <em>direction.</em></h1><p>Here's how things are looking this month.</p></div>
@@ -334,14 +365,15 @@ export default function App() {
           </>
         )}
 
-        {page === "Transactions" && (
+        {loadedMonth === month && page === "Transactions" && (
           <article className="panel page-panel">
             <div className="panel-heading"><div><p className="eyebrow">YOUR ACTIVITY</p><h3>Transactions</h3></div><button className="primary" onClick={() => openTransaction()}><Plus size={16} /> Add new</button></div>
+            {transactions.length >= 100 && <p className="muted">Showing the latest 100 transactions for this month. Totals include all transactions.</p>}
             <TransactionTable rows={transactions} onEdit={openTransaction} onDelete={(item) => void remove("/transactions/" + item.id, "Delete this transaction?")} />
           </article>
         )}
 
-        {page === "Budgets" && (
+        {loadedMonth === month && page === "Budgets" && (
           <article className="panel page-panel">
             <div className="panel-heading"><div><p className="eyebrow">SPEND WITH INTENTION</p><h3>Monthly budgets</h3></div><button className="primary" onClick={() => openBudget()}><Plus size={16} /> Create budget</button></div>
             {budgets.map((budget) => {
@@ -354,7 +386,7 @@ export default function App() {
                     <button className="icon-button danger" aria-label={"Delete " + budget.category + " budget"} onClick={() => void remove("/budgets/" + budget.id, "Delete this budget?")}><Trash2 size={15} /></button>
                   </div></div>
                   <div className="bar"><i style={{ width: progress + "%", background: progress >= 100 ? "#c47769" : undefined }} /></div>
-                  <small className="budget-foot">{money(Math.max(0, Number(budget.monthly_limit) - spent))} remaining</small>
+                  <small className="budget-foot">{money(Math.abs(Number(budget.monthly_limit) - spent))} {spent > Number(budget.monthly_limit) ? "over budget" : "remaining"}</small>
                 </div>
               );
             })}
@@ -362,7 +394,7 @@ export default function App() {
           </article>
         )}
 
-        {page === "Savings goals" && (
+        {loadedMonth === month && page === "Savings goals" && (
           <article className="panel page-panel">
             <div className="panel-heading"><div><p className="eyebrow">THE FUTURE YOU'RE BUILDING</p><h3>Savings goals</h3></div><button className="primary" onClick={() => openGoal()}><Plus size={16} /> Create goal</button></div>
             {goals.map((goal) => (
@@ -396,11 +428,11 @@ export default function App() {
         )}
 
         {dialog && (
-          <div className="modal-backdrop" onClick={() => setDialog(null)}>
+          <div className="modal-backdrop" onClick={() => {if(!busy)setDialog(null);}}>
             <form className="modal" onSubmit={submitDialog} onClick={(event) => event.stopPropagation()}>
               <div className="panel-heading">
                 <h3>{dialog.kind === "transaction" ? (dialog.item ? "Edit transaction" : "New transaction") : dialog.kind === "budget" ? (dialog.item ? "Edit budget" : "New budget") : dialog.kind === "goal" ? (dialog.item ? "Edit savings goal" : "New savings goal") : "Record " + entryType}</h3>
-                <button type="button" className="close" aria-label="Close dialog" onClick={() => setDialog(null)}><X size={20} /></button>
+                <button type="button" className="close" aria-label="Close dialog" disabled={busy} onClick={() => setDialog(null)}><X size={20} /></button>
               </div>
               {dialog.kind === "transaction" && (
                 <>
@@ -434,6 +466,7 @@ export default function App() {
                   <label>Note (optional)<input maxLength={300} value={formNote} onChange={(event) => setFormNote(event.target.value)} /></label>
                 </>
               )}
+              {error && <p className="error" role="alert">{error}</p>}
               <button className="primary" disabled={busy}>{busy ? "Saving…" : "Save changes"}</button>
             </form>
           </div>
