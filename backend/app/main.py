@@ -5,6 +5,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from app.abuse import AdmissionMiddleware
 from app.config import get_settings
 from app.database import get_db
 from app.routes import account, analytics, auth, budgets, goals, transactions
@@ -63,6 +64,7 @@ def create_app() -> FastAPI:
         allow_headers=["Authorization", "Content-Type"],
         max_age=600,
     )
+    app.add_middleware(AdmissionMiddleware)
     app.add_middleware(SecurityHeadersMiddleware)
 
     app.include_router(auth.router)

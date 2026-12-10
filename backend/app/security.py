@@ -1,4 +1,5 @@
 from datetime import UTC, datetime, timedelta
+from hmac import new as hmac_new
 from secrets import token_urlsafe
 
 import jwt
@@ -21,12 +22,18 @@ def verify_password(password: str, password_hash: str) -> bool:
     return password_hasher.verify(password, password_hash)
 
 
-def create_access_token(subject: str) -> str:
+def credential_binding(password_hash: str) -> str:
+    secret = get_settings().jwt_secret_key.encode("utf-8")
+    return hmac_new(secret, b"credential-binding-v1:" + password_hash.encode(), "sha256").hexdigest()
+
+
+def create_access_token(subject: str, password_hash: str) -> str:
     settings = get_settings()
     now = datetime.now(UTC)
     payload = {
         "sub": subject,
         "iss": JWT_ISSUER,
+        "credential": credential_binding(password_hash),
         "iat": now,
         "exp": now + timedelta(minutes=settings.access_token_expire_minutes),
     }
@@ -40,5 +47,5 @@ def decode_access_token(token: str) -> dict:
         settings.jwt_secret_key,
         algorithms=[JWT_ALGORITHM],
         issuer=JWT_ISSUER,
-        options={"require": ["sub", "exp", "iat", "iss"]},
+        options={"require": ["sub", "exp", "iat", "iss", "credential"]},
     )

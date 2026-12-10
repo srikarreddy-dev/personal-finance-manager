@@ -1,3 +1,4 @@
+from hmac import compare_digest
 from uuid import UUID
 
 import jwt
@@ -7,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models import User
-from app.security import decode_access_token
+from app.security import credential_binding, decode_access_token
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/token")
 
@@ -27,6 +28,10 @@ def get_current_user(
         raise unauthorized from None
 
     user = db.get(User, user_id)
-    if user is None:
+    binding = payload.get("credential")
+    if (
+        user is None or not isinstance(binding, str)
+        or not compare_digest(binding, credential_binding(user.password_hash))
+    ):
         raise unauthorized
     return user
