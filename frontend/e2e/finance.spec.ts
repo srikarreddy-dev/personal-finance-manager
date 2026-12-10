@@ -1,5 +1,13 @@
 import { test, expect, type Page } from "@playwright/test";
 
+// Deny every request except the disposable runner's UI and API.
+test.beforeEach(async({context})=>{
+  await context.route("**/*",route=>{
+    const url=new URL(route.request().url());
+    return ["http://127.0.0.1:5173","http://127.0.0.1:10000"].includes(url.origin)
+      ? route.continue() : route.abort();
+  });
+});
 const password = "Synthetic-ci-only-password-123!";
 const email = (name: string) => name + "-" + Date.now() + "@example.com";
 const amount = (page: Page, label: string) => page.getByLabel(label, {exact:true});
@@ -33,7 +41,8 @@ async function ledger(page:Page, action:string, value:string) {
 }
 
 test("synthetic financial journey and browser account isolation",async({page})=>{
-  await register(page,email("browser-owner"));
+  const owner=email("browser-owner");
+  await register(page,owner);
   await transaction(page,"Income","Salary","50000");
   await transaction(page,"Expense","Food","5000");
   await expect(page.locator(".stat").filter({hasText:"Total income"})).toContainText("₹50,000.00");
@@ -63,6 +72,13 @@ test("synthetic financial journey and browser account isolation",async({page})=>
   await expect(page.locator(".goal-card")).toContainText("₹7,500.00 saved");
   await page.getByRole("button",{name:"View ledger for Emergency Fund"}).click();
   await expect(page.locator(".ledger-row")).toHaveCount(2);
+  await page.getByRole("button",{name:"Record withdrawal from Emergency Fund",exact:true}).click();
+  await amount(page,"Amount (₹)").fill("7500.01");
+  await page.getByLabel("Date",{exact:true}).fill("2026-12-15");
+  await page.getByRole("button",{name:"Save changes"}).click();
+  await expect(page.locator(".modal .error")).toContainText("Withdrawal exceeds");
+  await page.getByRole("button",{name:"Close dialog"}).click();
+  await expect(page.locator(".goal-card")).toContainText("₹7,500.00 saved");
 
   await page.setViewportSize({width:390,height:844});
   await page.getByRole("button",{name:"Sign out",exact:true}).click();
@@ -79,4 +95,10 @@ test("synthetic financial journey and browser account isolation",async({page})=>
   await expect(page.getByText("No savings goals yet.",{exact:false})).toBeVisible();
   await page.reload();
   await expect(page.getByRole("button",{name:"Sign in securely"})).toBeVisible();
+  await page.getByLabel("Email address").fill(owner);
+  await page.getByLabel("Password",{exact:true}).fill(password);
+  await page.getByRole("button",{name:"Sign in securely"}).click();
+  await expect(page.locator(".stats")).toBeVisible();
+  await page.getByLabel("Reporting month").fill("2026-12");
+  await expect(page.locator(".stat").filter({hasText:"Net cash flow"})).toContainText("₹45,000.00");
 });

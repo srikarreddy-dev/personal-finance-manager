@@ -9,7 +9,8 @@ permissions:
   contents: read
 jobs:
   backend:
-    runs-on: ubuntu-latest
+    # Pin the runner to an OS supported by the browser-test dependency.
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
@@ -72,9 +73,10 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:10000/docs)" = 404
           cd ../frontend
           npm install
+          npm audit || true # Report advisories; remediation is tracked separately.
           npx playwright install --with-deps chromium
           VITE_API_URL=http://127.0.0.1:10000 npm run build
-          npm run test:e2e
+          ZTF_E2E_ISOLATED=1 npm run test:e2e
   frontend:
     runs-on: ubuntu-latest
     defaults:

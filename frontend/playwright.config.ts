@@ -1,6 +1,9 @@
 import { defineConfig, devices } from "@playwright/test";
 
-// CI only: the API and the preview server must use disposable loopback resources.
+// CI only: the API and preview server must use disposable loopback resources.
+if(process.env.GITHUB_ACTIONS !== "true" || process.env.ZTF_E2E_ISOLATED !== "1" || process.env.DATABASE_URL !== "postgresql+psycopg://postgres:finance_ci_only@127.0.0.1:5432/finance_ci") {
+  throw new Error("Browser acceptance tests require the dedicated CI runner database.");
+}
 export default defineConfig({
   testDir: "./e2e",
   fullyParallel: false,

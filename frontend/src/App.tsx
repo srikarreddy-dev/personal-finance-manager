@@ -52,6 +52,7 @@ export default function App() {
   function logout() {
     setToken("");
     setTokenState("");
+    setTab("signin");
     setEmail("");
     setPassword("");
     setError("");
