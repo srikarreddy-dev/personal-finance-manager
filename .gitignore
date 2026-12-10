@@ -5,3 +5,16 @@ __pycache__/
 venv/
 .env
 .vscode/
+.env.*
+!.env.example
+node_modules/
+dist/
+.coverage
+.pytest_cache/
+.ruff_cache/
+*.db
+*.sqlite
+*.sqlite3
+*.dump
+*.pem
+*.key
